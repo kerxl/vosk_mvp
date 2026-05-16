@@ -193,7 +193,13 @@ let processor = null;
 // ─── Настройки ─────────────────────────────────────────────────────────
 
 tempSlider.addEventListener('input', () => { tempValue.textContent = tempSlider.value; });
-silenceSlider.addEventListener('input', () => { silenceValue.textContent = silenceSlider.value + ' сек'; });
+silenceSlider.addEventListener('input', () => {
+  silenceValue.textContent = silenceSlider.value + ' сек';
+  // Отправляем новый порог тишины на сервер, если WebSocket активен
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ config: { silence_duration: parseFloat(silenceSlider.value) } }));
+  }
+});
 
 function sendPrompt(text) {
   textInput.value = text;
@@ -496,7 +502,10 @@ async function sendToChat(userText) {
     const resp = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(chatHistoryData),
+      body: JSON.stringify({
+        messages: chatHistoryData,
+        temperature: parseFloat(tempSlider.value),
+      }),
       signal: abortController.signal,
     });
 

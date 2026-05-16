@@ -163,16 +163,25 @@ async def chat(request: Request):
     Возвращает SSE-поток с токенами ответа.
     """
     try:
-        messages = await request.json()
+        body = await request.json()
     except Exception as e:
         from fastapi.responses import JSONResponse
         return JSONResponse({"error": f"Неверный JSON: {e}"}, status_code=400)
+
+    # Поддержка старого формата (список) и нового (объект с messages/temperature)
+    if isinstance(body, list):
+        messages = body
+        temperature = 0.7
+    else:
+        messages = body.get("messages", [])
+        temperature = body.get("temperature", 0.7)
 
     async def generate():
         payload = {
             "model": OLLAMA_MODEL,
             "messages": messages,
             "stream": True,
+            "options": {"temperature": temperature},
         }
 
         async with httpx.AsyncClient(timeout=120.0) as client:
@@ -257,14 +266,31 @@ async def websocket_listen(websocket: WebSocket):
     state = "listening"  # "listening" | "command"
     command_text = ""
     silence_chunks = 0
-    chunks_per_second = SAMPLE_RATE * 2 / 8000  # кол-во чанков на 1 сек при 8KB чанках
-    max_silence_chunks = int(SILENCE_DURATION * (SAMPLE_RATE * 2 / 8000))
+    silence_duration = SILENCE_DURATION  # можно менять через конфиг
+    chunks_per_second = SAMPLE_RATE * 2 / 8000
+    max_silence_chunks = int(silence_duration * chunks_per_second)
 
     try:
         await websocket.send_json({"event": "listening"})
 
         while True:
-            data = await websocket.receive_bytes()
+            data = await websocket.receive()
+
+            # Поддержка текстовых конфиг-сообщений от клиента
+            if "text" in data:
+                try:
+                    msg = json.loads(data["text"])
+                    if msg.get("config") and "silence_duration" in msg["config"]:
+                        silence_duration = float(msg["config"]["silence_duration"])
+                        max_silence_chunks = int(silence_duration * chunks_per_second)
+                        print(f"⚙️ Порог тишины: {silence_duration} сек")
+                except (json.JSONDecodeError, ValueError):
+                    pass
+                continue
+
+            if "bytes" not in data:
+                continue
+            data = data["bytes"]
 
             if len(data) == 0:
                 continue
