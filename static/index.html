@@ -160,6 +160,20 @@
         #send-btn:hover { background: #1a4a8a; }
         #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+        #stop-btn {
+            padding: 12px 20px;
+            border-radius: 24px;
+            border: 2px solid #e94560;
+            background: transparent;
+            color: #e94560;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: none;
+        }
+        #stop-btn:hover { background: rgba(233,69,96,0.15); }
+        #stop-btn.visible { display: block; }
+
         .empty-state { text-align: center; color: #555; margin-top: 30%; font-size: 16px; }
         .empty-state p:first-child { font-size: 48px; margin-bottom: 12px; }
     </style>
@@ -189,6 +203,7 @@
     <button id="record-btn" title="Записать голос">🎙️</button>
     <input type="text" id="text-input" placeholder="Или введите текст здесь..." />
     <button id="send-btn">Отправить</button>
+    <button id="stop-btn">⏹ Стоп</button>
 </div>
 
 <script>
@@ -202,12 +217,15 @@ const textInput = document.getElementById('text-input');
 const sendBtn = document.getElementById('send-btn');
 const modeManual = document.getElementById('mode-manual');
 const modeJarvis = document.getElementById('mode-jarvis');
+const stopBtn = document.getElementById('stop-btn');
 
 let isRecording = false;
 let mediaRecorder = null;
 let audioChunks = [];
 let chatHistory = [];
 let isProcessing = false;
+let currentAbortController = null;
+let currentAssistantDiv = null;
 
 // Wake word mode
 let mode = 'manual'; // 'manual' | 'jarvis'
@@ -481,9 +499,57 @@ textInput.addEventListener('keydown', async (e) => {
     }
 });
 
+// ─── Стоп ──────────────────────────────────────────────────────────────
+
+function stopGeneration() {
+    if (currentAbortController) {
+        currentAbortController.abort();
+        currentAbortController = null;
+    }
+    // Сохраняем то что уже сгенерировано в историю
+    if (currentAssistantDiv && currentAssistantDiv.textContent) {
+        chatHistory.push({ role: 'assistant', content: currentAssistantDiv.textContent });
+    }
+    currentAssistantDiv = null;
+    stopBtn.classList.remove('visible');
+    isProcessing = false;
+    sendBtn.disabled = false;
+    setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
+    if (mode === 'jarvis') {
+        recordBtn.className = 'listening';
+        recordBtn.textContent = '👂';
+    }
+}
+
+stopBtn.addEventListener('click', stopGeneration);
+
 // ─── Чат с LLM (Ollama) ───────────────────────────────────────────────
 
+function cancelCurrentGeneration() {
+    if (currentAbortController) {
+        currentAbortController.abort();
+        currentAbortController = null;
+    }
+    // Убираем незавершённый ответ из истории и UI
+    if (currentAssistantDiv) {
+        const text = currentAssistantDiv.textContent;
+        if (text) {
+            currentAssistantDiv.textContent = text + ' ⏹';
+        }
+        // Убираем последний ответ из chatHistory если он был добавлен
+        if (chatHistory.length > 0 && chatHistory[chatHistory.length - 1].role === 'assistant') {
+            chatHistory.pop();
+        }
+        currentAssistantDiv = null;
+    }
+}
+
 async function sendToChat(userText) {
+    // Авто-отмена предыдущей генерации
+    if (isProcessing && currentAbortController) {
+        cancelCurrentGeneration();
+    }
+
     isProcessing = true;
     sendBtn.disabled = true;
 
@@ -491,15 +557,21 @@ async function sendToChat(userText) {
     chatHistory.push({ role: 'user', content: userText });
 
     const assistantDiv = addMessage('assistant', '');
+    currentAssistantDiv = assistantDiv;
     let fullResponse = '';
 
+    const abortController = new AbortController();
+    currentAbortController = abortController;
+
     setStatus('🤖 ИИ думает...', true);
+    stopBtn.classList.add('visible');
 
     try {
         const resp = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(chatHistory),
+            signal: abortController.signal,
         });
 
         const reader = resp.body.getReader();
@@ -528,14 +600,27 @@ async function sendToChat(userText) {
             }
         }
     } catch (err) {
-        fullResponse = 'Ошибка подключения к ИИ: ' + err.message;
-        assistantDiv.textContent = fullResponse;
-        assistantDiv.classList.add('error');
+        if (err.name === 'AbortError') {
+            // Отменено пользователем или новой командой
+            if (fullResponse) {
+                assistantDiv.textContent = fullResponse + ' ⏹';
+            } else {
+                assistantDiv.textContent = '⏹ Отменено';
+            }
+        } else {
+            fullResponse = 'Ошибка подключения к ИИ: ' + err.message;
+            assistantDiv.textContent = fullResponse;
+            assistantDiv.classList.add('error');
+        }
     }
 
     if (fullResponse) {
         chatHistory.push({ role: 'assistant', content: fullResponse });
     }
+
+    currentAbortController = null;
+    currentAssistantDiv = null;
+    stopBtn.classList.remove('visible');
 
     setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
     if (mode === 'jarvis') {
