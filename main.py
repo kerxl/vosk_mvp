@@ -85,6 +85,12 @@ async def index():
     return FileResponse("static/index.html")
 
 
+@app.get("/style.css")
+async def style():
+    """Отдаём CSS."""
+    return FileResponse("static/style.css", media_type="text/css")
+
+
 @app.post("/api/transcribe")
 async def transcribe(audio: UploadFile = File(...)):
     """

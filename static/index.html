@@ -1,634 +1,546 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vosk Voice Chat MVP</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: #1a1a2e;
-            color: #e0e0e0;
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        header {
-            background: #16213e;
-            padding: 16px 24px;
-            border-bottom: 1px solid #0f3460;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        header h1 { font-size: 18px; font-weight: 600; color: #e94560; }
-        header span { font-size: 12px; color: #888; }
-
-        #chat-container {
-            flex: 1;
-            overflow-y: auto;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .message {
-            max-width: 80%;
-            padding: 12px 16px;
-            border-radius: 12px;
-            line-height: 1.5;
-            font-size: 14px;
-            white-space: pre-wrap;
-            word-wrap: break-word;
-        }
-
-        .message.user { align-self: flex-end; background: #0f3460; color: #fff; border-bottom-right-radius: 4px; }
-        .message.user::before { content: "🎤 "; }
-        .message.assistant { align-self: flex-start; background: #222244; color: #d0d0d0; border-bottom-left-radius: 4px; }
-        .message.assistant::before { content: "🤖 "; }
-        .message.error { background: #4a1a1a; color: #ff6b6b; align-self: center; max-width: 90%; text-align: center; }
-        .message.system { align-self: center; background: #1a2a1a; color: #6b6; max-width: 90%; text-align: center; font-size: 13px; }
-
-        #status-bar {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px 24px;
-            background: #16213e;
-            border-top: 1px solid #0f3460;
-            font-size: 13px;
-            color: #888;
-            min-height: 40px;
-        }
-
-        #status-bar .spinner {
-            width: 14px; height: 14px;
-            border: 2px solid #444;
-            border-top-color: #e94560;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        #controls {
-            background: #16213e;
-            padding: 16px 24px;
-            border-top: 1px solid #0f3460;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .mode-btn {
-            padding: 10px 16px;
-            border-radius: 20px;
-            border: 2px solid #0f3460;
-            background: transparent;
-            color: #888;
-            font-size: 13px;
-            cursor: pointer;
-            transition: all 0.2s;
-            white-space: nowrap;
-        }
-
-        .mode-btn.active { border-color: #e94560; color: #e94560; background: rgba(233,69,96,0.1); }
-        .mode-btn:hover { border-color: #e94560; }
-
-        #record-btn {
-            width: 56px; height: 56px;
-            border-radius: 50%;
-            border: 3px solid #e94560;
-            background: transparent;
-            color: #e94560;
-            font-size: 24px;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
-        #record-btn:hover { background: rgba(233,69,96,0.15); }
-        #record-btn.recording { background: #e94560; color: #fff; animation: pulse 1.5s ease-in-out infinite; }
-        #record-btn.listening { border-color: #f0ad4e; color: #f0ad4e; animation: glow-yellow 2s ease-in-out infinite; }
-        #record-btn.wake { border-color: #5cb85c; color: #5cb85c; background: rgba(92,184,92,0.15); animation: glow-green 1s ease-in-out infinite; }
-        #record-btn:disabled { opacity: 0.5; cursor: not-allowed; animation: none; }
-
-        @keyframes pulse {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(233,69,96,0.4); }
-            50% { box-shadow: 0 0 0 12px rgba(233,69,96,0); }
-        }
-        @keyframes glow-yellow {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(240,173,78,0.3); }
-            50% { box-shadow: 0 0 0 8px rgba(240,173,78,0); }
-        }
-        @keyframes glow-green {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(92,184,92,0.4); }
-            50% { box-shadow: 0 0 0 12px rgba(92,184,92,0); }
-        }
-
-        #text-input {
-            flex: 1;
-            padding: 12px 16px;
-            border-radius: 24px;
-            border: 1px solid #0f3460;
-            background: #1a1a2e;
-            color: #e0e0e0;
-            font-size: 14px;
-            outline: none;
-            transition: border-color 0.2s;
-        }
-        #text-input:focus { border-color: #e94560; }
-
-        #send-btn {
-            padding: 12px 20px;
-            border-radius: 24px;
-            border: none;
-            background: #0f3460;
-            color: #e0e0e0;
-            font-size: 14px;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-        #send-btn:hover { background: #1a4a8a; }
-        #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        #stop-btn {
-            padding: 12px 20px;
-            border-radius: 24px;
-            border: 2px solid #e94560;
-            background: transparent;
-            color: #e94560;
-            font-size: 14px;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: none;
-        }
-        #stop-btn:hover { background: rgba(233,69,96,0.15); }
-        #stop-btn.visible { display: block; }
-
-        .empty-state { text-align: center; color: #555; margin-top: 30%; font-size: 16px; }
-        .empty-state p:first-child { font-size: 48px; margin-bottom: 12px; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vosk Voice Chat</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header>
-    <h1>🎙️ Vosk Voice Chat</h1>
-    <span>Vosk (офлайн STT) + Ollama qwen2.5:7b</span>
-</header>
+  <div class="app-container">
+    
+    <!-- ЛЕВАЯ ПАНЕЛЬ -->
+    <aside class="left-sidebar">
+      <div class="icon-strip">
+        <div class="top-icons">
+          <div class="logo">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2L2 22h4l3-6h6l3 6h4L12 2zm-2.5 11l2.5-5 2.5 5h-5z"/></svg>
+          </div>
+          <button class="strip-btn active" id="strip-chat" title="Чат">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="strip-btn" id="strip-mic" title="Режим микрофона">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v10M17 5H7M19 11v2a7 7 0 0 1-14 0v-2"/></svg>
+          </button>
+        </div>
+        <div class="bottom-icons">
+          <button class="strip-btn" title="GitHub" onclick="window.open('https://github.com','_blank')">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+          </button>
+        </div>
+      </div>
 
-<div id="chat-container">
-    <div class="empty-state" id="empty-state">
-        <p>🎤</p>
-        <p>Нажмите кнопку записи или включите режим "Джарвис"</p>
-        <p style="margin-top:8px; font-size:13px;">или введите текст вручную</p>
-    </div>
-</div>
+      <div class="nav-menu">
+        <div class="nav-header">
+          <span class="brand-name">Vosk Chat</span>
+        </div>
 
-<div id="status-bar">
-    <span id="status-text">Готов к работе</span>
-</div>
+        <div class="menu-section">
+          <div class="section-title">Режим</div>
+          <a href="#" class="menu-item active" id="mode-manual" onclick="switchMode('manual');return false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v10M17 5H7M19 11v2a7 7 0 0 1-14 0v-2"/></svg>
+            Ручной
+          </a>
+          <a href="#" class="menu-item" id="mode-jarvis" onclick="switchMode('jarvis');return false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14h2v2h-2zm0-8h2v6h-2z"/><circle cx="12" cy="12" r="3" fill="currentColor" opacity="0.3"/></svg>
+            Джарвис
+          </a>
+        </div>
 
-<div id="controls">
-    <button class="mode-btn active" id="mode-manual" title="Ручная запись">🎙️ Ручной</button>
-    <button class="mode-btn" id="mode-jarvis" title="Прослушивание с wake word">👂 Джарвис</button>
-    <button id="record-btn" title="Записать голос">🎙️</button>
-    <input type="text" id="text-input" placeholder="Или введите текст здесь..." />
-    <button id="send-btn">Отправить</button>
-    <button id="stop-btn">⏹ Стоп</button>
-</div>
+        <div class="menu-section">
+          <div class="section-title">Информация</div>
+          <div class="menu-item" style="cursor:default; font-size:12px; color:var(--text-muted); line-height:1.5;">
+            Vosk (офлайн STT)<br>
+            + Ollama qwen2.5:7b<br>
+            <span style="opacity:0.5">Порт 8080</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ЦЕНТРАЛЬНАЯ ЧАСТЬ -->
+    <main class="chat-viewport">
+      <header class="chat-header-bar">
+        <div class="model-info">
+          <div class="avatar-letter">Q</div>
+          <span class="model-name">qwen2.5:7b</span>
+          <span class="badge-ai">AI</span>
+          <span class="mode-indicator manual" id="mode-indicator">РАУЧНЫЙ</span>
+        </div>
+        <div class="user-menu">
+          <div class="user-profile">
+            <div class="user-avatar">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            </div>
+            <span>User</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="chat-history" id="chat-history">
+        <div class="empty-state" id="empty-state">
+          <div class="icon">🎤</div>
+          <div class="hint">Нажмите 🎙️ для записи или включите режим "Джарвис"</div>
+          <div class="hint" style="font-size:12px;opacity:0.6">Или введите текст вручную</div>
+        </div>
+      </div>
+
+      <div class="status-bar" id="status-bar">
+        <span id="status-text">Готов к работе</span>
+      </div>
+
+      <footer class="chat-input-area">
+        <div class="input-wrapper">
+          <input type="text" id="text-input" placeholder="Введите сообщение...">
+          <div class="input-actions">
+            <button class="mic-btn" id="mic-btn" title="Записать голос">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v10M17 5H7M19 11v2a7 7 0 0 1-14 0v-2"/></svg>
+            </button>
+            <button class="stop-btn" id="stop-btn" title="Остановить генерацию">⏹ Стоп</button>
+            <button class="send-btn" id="send-btn">Send</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- ПРАВАЯ ПАНЕЛЬ -->
+    <aside class="right-sidebar">
+      <div class="settings-section">
+        <h3>Настройки</h3>
+        
+        <div class="control-group">
+          <label>Модель</label>
+          <div class="select-wrapper">
+            <select id="model-select">
+              <option>qwen2.5:7b</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label>Температура</label>
+            <span class="value-display" id="temp-value">0.7</span>
+          </div>
+          <input type="range" min="0" max="1" step="0.1" value="0.7" class="slider" id="temp-slider">
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label>Wake Word</label>
+            <span class="value-display">Джарвис</span>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="label-row">
+            <label>Порог тишины</label>
+            <span class="value-display" id="silence-value">1.5 сек</span>
+          </div>
+          <input type="range" min="0.5" max="4" step="0.5" value="1.5" class="slider" id="silence-slider">
+        </div>
+      </div>
+
+      <div class="accordion-section">
+        <div class="accordion-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span>Подсказки</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="accordion-content">
+          <button class="prompt-pill" onclick="sendPrompt('Расскажи о себе')">Расскажи о себе</button>
+          <button class="prompt-pill" onclick="sendPrompt('Напиши Python скрипт')">Напиши Python скрипт</button>
+          <button class="prompt-pill" onclick="sendPrompt('Объясни квантовые вычисления')">Объясни квантовые вычисления</button>
+        </div>
+      </div>
+    </aside>
+
+  </div>
 
 <script>
 // ─── Состояние приложения ──────────────────────────────────────────────
 
-const chatContainer = document.getElementById('chat-container');
+const chatHistory = document.getElementById('chat-history');
 let emptyState = document.getElementById('empty-state');
 const statusText = document.getElementById('status-text');
-const recordBtn = document.getElementById('record-btn');
 const textInput = document.getElementById('text-input');
 const sendBtn = document.getElementById('send-btn');
-const modeManual = document.getElementById('mode-manual');
-const modeJarvis = document.getElementById('mode-jarvis');
+const micBtn = document.getElementById('mic-btn');
 const stopBtn = document.getElementById('stop-btn');
+const modeIndicator = document.getElementById('mode-indicator');
+const modeManualItem = document.getElementById('mode-manual');
+const modeJarvisItem = document.getElementById('mode-jarvis');
+const tempSlider = document.getElementById('temp-slider');
+const tempValue = document.getElementById('temp-value');
+const silenceSlider = document.getElementById('silence-slider');
+const silenceValue = document.getElementById('silence-value');
 
 let isRecording = false;
 let mediaRecorder = null;
 let audioChunks = [];
-let chatHistory = [];
+let chatHistoryData = [];
 let isProcessing = false;
 let currentAbortController = null;
 let currentAssistantDiv = null;
 
 // Wake word mode
-let mode = 'manual'; // 'manual' | 'jarvis'
+let mode = 'manual';
 let ws = null;
 let audioContext = null;
 let mediaStream = null;
 let processor = null;
 
+// ─── Настройки ─────────────────────────────────────────────────────────
+
+tempSlider.addEventListener('input', () => { tempValue.textContent = tempSlider.value; });
+silenceSlider.addEventListener('input', () => { silenceValue.textContent = silenceSlider.value + ' сек'; });
+
+function sendPrompt(text) {
+  textInput.value = text;
+  sendBtn.click();
+}
+
 // ─── Утилиты ───────────────────────────────────────────────────────────
 
 function setStatus(text, spinning = false) {
-    statusText.innerHTML = (spinning ? '<div class="spinner"></div>' : '') + text;
+  statusText.innerHTML = (spinning ? '<div class="spinner"></div>' : '') + text;
 }
 
-function addMessage(role, content) {
-    if (emptyState) { emptyState.remove(); emptyState = null; }
-    const div = document.createElement('div');
-    div.className = `message ${role}`;
-    div.textContent = content;
-    chatContainer.appendChild(div);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
-    return div;
+function scrollToBottom() {
+  chatHistory.scrollTop = chatHistory.scrollHeight;
+}
+
+function addUserMessage(text) {
+  if (emptyState) { emptyState.remove(); emptyState = null; }
+  const row = document.createElement('div');
+  row.className = 'message-row user-row';
+  row.innerHTML = `<div class="message-meta">Вы</div><div class="bubble user-bubble"></div>`;
+  row.querySelector('.bubble').textContent = text;
+  chatHistory.appendChild(row);
+  scrollToBottom();
+}
+
+function addAssistantMessage() {
+  if (emptyState) { emptyState.remove(); emptyState = null; }
+  const row = document.createElement('div');
+  row.className = 'message-row ai-row';
+  row.innerHTML = `
+    <div class="ai-avatar-placement"><div class="avatar-letter">Q</div></div>
+    <div class="message-content">
+      <div class="message-meta">qwen2.5:7b <span class="badge-ai">AI</span></div>
+      <div class="bubble ai-bubble"></div>
+    </div>`;
+  chatHistory.appendChild(row);
+  scrollToBottom();
+  return row.querySelector('.ai-bubble');
+}
+
+function addSystemMessage(text) {
+  if (emptyState) { emptyState.remove(); emptyState = null; }
+  const div = document.createElement('div');
+  div.className = 'system-bubble';
+  div.textContent = text;
+  chatHistory.appendChild(div);
+  scrollToBottom();
 }
 
 function addErrorMessage(text) {
-    if (emptyState) { emptyState.remove(); emptyState = null; }
-    const div = document.createElement('div');
-    div.className = 'message error';
-    div.textContent = '❌ ' + text;
-    chatContainer.appendChild(div);
-    chatContainer.scrollTop = chatContainer.scrollHeight;
+  if (emptyState) { emptyState.remove(); emptyState = null; }
+  const row = document.createElement('div');
+  row.className = 'message-row ai-row';
+  row.innerHTML = `
+    <div class="ai-avatar-placement"><div class="avatar-letter">!</div></div>
+    <div class="message-content">
+      <div class="bubble ai-bubble error-bubble"></div>
+    </div>`;
+  row.querySelector('.bubble').textContent = '❌ ' + text;
+  chatHistory.appendChild(row);
+  scrollToBottom();
 }
 
 // ─── Переключение режима ───────────────────────────────────────────────
 
-modeManual.addEventListener('click', () => {
-    if (mode === 'manual') return;
-    stopJarvisMode();
-    mode = 'manual';
-    modeManual.classList.add('active');
-    modeJarvis.classList.remove('active');
-    recordBtn.textContent = '🎙️';
-    recordBtn.className = '';
-    recordBtn.disabled = false;
-    setStatus('Ручной режим. Нажмите 🎙️ для записи.');
-});
+function switchMode(newMode) {
+  if (newMode === mode) return;
 
-modeJarvis.addEventListener('click', () => {
-    if (mode === 'jarvis') return;
-    mode = 'jarvis';
-    modeJarvis.classList.add('active');
-    modeManual.classList.remove('active');
-    recordBtn.disabled = true;
+  if (mode === 'jarvis') stopJarvisMode();
+
+  mode = newMode;
+
+  modeManualItem.classList.toggle('active', mode === 'manual');
+  modeJarvisItem.classList.toggle('active', mode === 'jarvis');
+
+  if (mode === 'manual') {
+    modeIndicator.className = 'mode-indicator manual';
+    modeIndicator.textContent = 'РАУЧНОЙ';
+    micBtn.className = 'mic-btn';
+    setStatus('Ручной режим. Нажмите 🎙️ для записи.');
+  } else {
+    modeIndicator.className = 'mode-indicator jarvis';
+    modeIndicator.textContent = 'ДЖАРВИС';
     startJarvisMode();
-});
+  }
+}
 
 // ─── Wake Word (Jarvis) Mode ───────────────────────────────────────────
 
 async function startJarvisMode() {
-    setStatus('🟡 Подключение...', true);
-    recordBtn.textContent = '👂';
-    recordBtn.className = 'listening';
+  setStatus('🟡 Подключение...', true);
+  micBtn.className = 'mic-btn listening';
 
-    try {
-        // Получаем доступ к микрофону
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-                sampleRate: 16000,
-                channelCount: 1,
-                echoCancellation: true,
-                noiseSuppression: true
-            }
-        });
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true, noiseSuppression: true }
+    });
 
-        // Создаём WebSocket
-        const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${wsProtocol}//${location.host}/ws/listen`);
+    const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${wsProtocol}//${location.host}/ws/listen`);
 
-        ws.onopen = () => {
-            console.log('WebSocket подключён');
-            setStatus('🟡 Слушаю... Скажите "Джарвис"');
-            // Запускаем аудио поток
-            startAudioStream();
-        };
+    ws.onopen = () => {
+      setStatus('🟡 Слушаю... Скажите "Джарвис"');
+      startAudioStream();
+    };
 
-        ws.onmessage = (event) => {
-            const msg = JSON.parse(event.data);
-            handleWsMessage(msg);
-        };
+    ws.onmessage = (event) => handleWsMessage(JSON.parse(event.data));
 
-        ws.onclose = () => {
-            console.log('WebSocket закрыт');
-            if (mode === 'jarvis') {
-                setStatus('⚠️ Соединение потеряно. Переподключение...');
-                setTimeout(() => {
-                    if (mode === 'jarvis') startJarvisMode();
-                }, 2000);
-            }
-        };
+    ws.onclose = () => {
+      if (mode === 'jarvis') {
+        setStatus('⚠️ Соединение потеряно. Переподключение...');
+        setTimeout(() => { if (mode === 'jarvis') startJarvisMode(); }, 2000);
+      }
+    };
 
-        ws.onerror = (err) => {
-            console.error('WebSocket ошибка:', err);
-            addErrorMessage('Ошибка WebSocket подключения');
-        };
-
-    } catch (err) {
-        addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
-        setStatus('Ошибка');
-    }
+    ws.onerror = () => addErrorMessage('Ошибка WebSocket подключения');
+  } catch (err) {
+    addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
+    setStatus('Ошибка');
+  }
 }
 
 function startAudioStream() {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
-    const source = audioContext.createMediaStreamSource(mediaStream);
+  audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+  const source = audioContext.createMediaStreamSource(mediaStream);
+  processor = audioContext.createScriptProcessor(4096, 1, 1);
 
-    // ScriptProcessor для захвата PCM данных
-    processor = audioContext.createScriptProcessor(4096, 1, 1);
+  processor.onaudioprocess = (e) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const float32Data = e.inputBuffer.getChannelData(0);
+    const int16Data = new Int16Array(float32Data.length);
+    for (let i = 0; i < float32Data.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32Data[i]));
+      int16Data[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    ws.send(int16Data.buffer);
+  };
 
-    processor.onaudioprocess = (e) => {
-        if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-        const float32Data = e.inputBuffer.getChannelData(0);
-        // Конвертируем float32 → int16 PCM
-        const int16Data = new Int16Array(float32Data.length);
-        for (let i = 0; i < float32Data.length; i++) {
-            const s = Math.max(-1, Math.min(1, float32Data[i]));
-            int16Data[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
-        }
-        ws.send(int16Data.buffer);
-    };
-
-    source.connect(processor);
-    processor.connect(audioContext.destination);
+  source.connect(processor);
+  processor.connect(audioContext.destination);
 }
 
 function stopJarvisMode() {
-    if (processor) { processor.disconnect(); processor = null; }
-    if (audioContext) { audioContext.close(); audioContext = null; }
-    if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
-    if (ws) { ws.close(); ws = null; }
+  if (processor) { processor.disconnect(); processor = null; }
+  if (audioContext) { audioContext.close(); audioContext = null; }
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+  if (ws) { ws.close(); ws = null; }
 }
 
 function handleWsMessage(msg) {
-    switch (msg.event) {
-        case 'listening':
-            setStatus('🟡 Слушаю... Скажите "Джарвис"');
-            recordBtn.className = 'listening';
-            recordBtn.textContent = '👂';
-            break;
-
-        case 'wake_word':
-            setStatus('🟢 Джарвис активирован! Говорите команду...', false);
-            recordBtn.className = 'wake';
-            recordBtn.textContent = '💬';
-            addMessage('system', '🔴 Джарвис услышал!');
-            break;
-
-        case 'partial':
-            setStatus('🟢 Слушаю команду: ' + msg.text);
-            break;
-
-        case 'command':
-            setStatus('⏳ Обрабатываю команду...', true);
-            recordBtn.className = 'listening';
-            recordBtn.textContent = '👂';
-            if (msg.text) {
-                sendToChat(msg.text);
-            }
-            break;
-    }
+  switch (msg.event) {
+    case 'listening':
+      setStatus('🟡 Слушаю... Скажите "Джарвис"');
+      micBtn.className = 'mic-btn listening';
+      break;
+    case 'wake_word':
+      setStatus('🟢 Джарвис активирован! Говорите...');
+      micBtn.className = 'mic-btn wake';
+      addSystemMessage('🔴 Джарвис услышал!');
+      break;
+    case 'partial':
+      setStatus('🟢 Слушаю команду: ' + msg.text);
+      break;
+    case 'command':
+      setStatus('⏳ Обрабатываю...', true);
+      micBtn.className = 'mic-btn listening';
+      if (msg.text) sendToChat(msg.text);
+      break;
+  }
 }
 
-// ─── Ручная запись (старый режим) ──────────────────────────────────────
+// ─── Ручная запись ─────────────────────────────────────────────────────
 
-recordBtn.addEventListener('click', async () => {
-    if (mode !== 'manual' || isProcessing) return;
+micBtn.addEventListener('click', async () => {
+  if (mode !== 'manual' || isProcessing) return;
 
-    if (!isRecording) {
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true }
-            });
-            mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
-            audioChunks = [];
+  if (!isRecording) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true }
+      });
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      audioChunks = [];
 
-            mediaRecorder.ondataavailable = (e) => {
-                if (e.data.size > 0) audioChunks.push(e.data);
-            };
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+        await transcribeAudio(blob);
+      };
 
-            mediaRecorder.onstop = async () => {
-                stream.getTracks().forEach(t => t.stop());
-                const blob = new Blob(audioChunks, { type: 'audio/webm' });
-                await transcribeAudio(blob);
-            };
-
-            mediaRecorder.start();
-            isRecording = true;
-            recordBtn.classList.add('recording');
-            recordBtn.textContent = '⏹️';
-            setStatus('🔴 Идёт запись...', false);
-        } catch (err) {
-            addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
-        }
-    } else {
-        mediaRecorder.stop();
-        isRecording = false;
-        recordBtn.classList.remove('recording');
-        recordBtn.textContent = '🎙️';
-        setStatus('⏳ Обработка аудио...', true);
+      mediaRecorder.start();
+      isRecording = true;
+      micBtn.classList.add('recording');
+      setStatus('🔴 Запись...');
+    } catch (err) {
+      addErrorMessage('Микрофон: ' + err.message);
     }
+  } else {
+    mediaRecorder.stop();
+    isRecording = false;
+    micBtn.classList.remove('recording');
+    setStatus('⏳ Обработка...', true);
+  }
 });
 
-// ─── Распознавание речи (Vosk) ────────────────────────────────────────
+// ─── Распознавание (Vosk) ──────────────────────────────────────────────
 
 async function transcribeAudio(blob) {
-    isProcessing = true;
-    sendBtn.disabled = true;
+  isProcessing = true;
+  sendBtn.disabled = true;
+  const formData = new FormData();
+  formData.append('audio', blob, 'recording.webm');
 
-    const formData = new FormData();
-    formData.append('audio', blob, 'recording.webm');
+  try {
+    const resp = await fetch('/api/transcribe', { method: 'POST', body: formData });
+    const data = await resp.json();
 
-    try {
-        const resp = await fetch('/api/transcribe', {
-            method: 'POST',
-            body: formData,
-        });
-        const data = await resp.json();
+    if (data.error) { addErrorMessage(data.error); }
+    else if (data.text) { await sendToChat(data.text); }
+    else { addErrorMessage('Речь не распознана'); }
+  } catch (err) {
+    addErrorMessage('Ошибка: ' + err.message);
+  }
 
-        if (data.error) {
-            addErrorMessage(data.error);
-            setStatus('Готов к работе');
-            isProcessing = false;
-            sendBtn.disabled = false;
-            return;
-        }
-
-        const text = data.text;
-        if (!text) {
-            addErrorMessage('Речь не распознана. Попробуйте ещё раз.');
-            setStatus('Готов к работе');
-            isProcessing = false;
-            sendBtn.disabled = false;
-            return;
-        }
-
-        await sendToChat(text);
-    } catch (err) {
-        addErrorMessage('Ошибка при распознавании: ' + err.message);
-        setStatus('Готов к работе');
-    }
-
-    isProcessing = false;
-    sendBtn.disabled = false;
+  isProcessing = false;
+  sendBtn.disabled = false;
+  setStatus('Готов к работе');
 }
 
-// ─── Отправка текстового сообщения ─────────────────────────────────────
+// ─── Отправка текста ───────────────────────────────────────────────────
 
-sendBtn.addEventListener('click', async () => {
+sendBtn.addEventListener('click', () => {
+  const text = textInput.value.trim();
+  if (!text || isProcessing) return;
+  textInput.value = '';
+  sendToChat(text);
+});
+
+textInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
     const text = textInput.value.trim();
     if (!text || isProcessing) return;
     textInput.value = '';
-    await sendToChat(text);
-});
-
-textInput.addEventListener('keydown', async (e) => {
-    if (e.key === 'Enter') {
-        const text = textInput.value.trim();
-        if (!text || isProcessing) return;
-        textInput.value = '';
-        await sendToChat(text);
-    }
+    sendToChat(text);
+  }
 });
 
 // ─── Стоп ──────────────────────────────────────────────────────────────
 
 function stopGeneration() {
-    if (currentAbortController) {
-        currentAbortController.abort();
-        currentAbortController = null;
-    }
-    // Сохраняем то что уже сгенерировано в историю
-    if (currentAssistantDiv && currentAssistantDiv.textContent) {
-        chatHistory.push({ role: 'assistant', content: currentAssistantDiv.textContent });
-    }
-    currentAssistantDiv = null;
-    stopBtn.classList.remove('visible');
-    isProcessing = false;
-    sendBtn.disabled = false;
-    setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
-    if (mode === 'jarvis') {
-        recordBtn.className = 'listening';
-        recordBtn.textContent = '👂';
-    }
+  if (currentAbortController) { currentAbortController.abort(); currentAbortController = null; }
+  if (currentAssistantDiv && currentAssistantDiv.textContent) {
+    chatHistoryData.push({ role: 'assistant', content: currentAssistantDiv.textContent });
+  }
+  currentAssistantDiv = null;
+  stopBtn.classList.remove('visible');
+  isProcessing = false;
+  sendBtn.disabled = false;
+  setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
 }
 
 stopBtn.addEventListener('click', stopGeneration);
 
-// ─── Чат с LLM (Ollama) ───────────────────────────────────────────────
+// ─── Чат с LLM ─────────────────────────────────────────────────────────
 
 function cancelCurrentGeneration() {
-    if (currentAbortController) {
-        currentAbortController.abort();
-        currentAbortController = null;
+  if (currentAbortController) { currentAbortController.abort(); currentAbortController = null; }
+  if (currentAssistantDiv) {
+    const text = currentAssistantDiv.textContent;
+    if (text) currentAssistantDiv.textContent = text + ' ⏹';
+    if (chatHistoryData.length > 0 && chatHistoryData[chatHistoryData.length - 1].role === 'assistant') {
+      chatHistoryData.pop();
     }
-    // Убираем незавершённый ответ из истории и UI
-    if (currentAssistantDiv) {
-        const text = currentAssistantDiv.textContent;
-        if (text) {
-            currentAssistantDiv.textContent = text + ' ⏹';
-        }
-        // Убираем последний ответ из chatHistory если он был добавлен
-        if (chatHistory.length > 0 && chatHistory[chatHistory.length - 1].role === 'assistant') {
-            chatHistory.pop();
-        }
-        currentAssistantDiv = null;
-    }
+    currentAssistantDiv = null;
+  }
 }
 
 async function sendToChat(userText) {
-    // Авто-отмена предыдущей генерации
-    if (isProcessing && currentAbortController) {
-        cancelCurrentGeneration();
+  if (isProcessing && currentAbortController) cancelCurrentGeneration();
+
+  isProcessing = true;
+  sendBtn.disabled = true;
+
+  addUserMessage(userText);
+  chatHistoryData.push({ role: 'user', content: userText });
+
+  const assistantBubble = addAssistantMessage();
+  currentAssistantDiv = assistantBubble;
+  let fullResponse = '';
+
+  const abortController = new AbortController();
+  currentAbortController = abortController;
+
+  setStatus('🤖 ИИ думает...', true);
+  stopBtn.classList.add('visible');
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(chatHistoryData),
+      signal: abortController.signal,
+    });
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
+      for (const line of chunk.split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6);
+        if (data === '[DONE]') break;
+        try {
+          const parsed = JSON.parse(data);
+          if (parsed.content) {
+            fullResponse += parsed.content;
+            assistantBubble.textContent = fullResponse;
+            scrollToBottom();
+          }
+        } catch {}
+      }
     }
-
-    isProcessing = true;
-    sendBtn.disabled = true;
-
-    addMessage('user', userText);
-    chatHistory.push({ role: 'user', content: userText });
-
-    const assistantDiv = addMessage('assistant', '');
-    currentAssistantDiv = assistantDiv;
-    let fullResponse = '';
-
-    const abortController = new AbortController();
-    currentAbortController = abortController;
-
-    setStatus('🤖 ИИ думает...', true);
-    stopBtn.classList.add('visible');
-
-    try {
-        const resp = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(chatHistory),
-            signal: abortController.signal,
-        });
-
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            const chunk = decoder.decode(value, { stream: true });
-            const lines = chunk.split('\n');
-
-            for (const line of lines) {
-                if (!line.startsWith('data: ')) continue;
-                const data = line.slice(6);
-                if (data === '[DONE]') break;
-
-                try {
-                    const parsed = JSON.parse(data);
-                    if (parsed.content) {
-                        fullResponse += parsed.content;
-                        assistantDiv.textContent = fullResponse;
-                        chatContainer.scrollTop = chatContainer.scrollHeight;
-                    }
-                } catch { /* ignore partial JSON */ }
-            }
-        }
-    } catch (err) {
-        if (err.name === 'AbortError') {
-            // Отменено пользователем или новой командой
-            if (fullResponse) {
-                assistantDiv.textContent = fullResponse + ' ⏹';
-            } else {
-                assistantDiv.textContent = '⏹ Отменено';
-            }
-        } else {
-            fullResponse = 'Ошибка подключения к ИИ: ' + err.message;
-            assistantDiv.textContent = fullResponse;
-            assistantDiv.classList.add('error');
-        }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      assistantBubble.textContent = fullResponse ? fullResponse + ' ⏹' : '⏹ Отменено';
+    } else {
+      fullResponse = 'Ошибка: ' + err.message;
+      assistantBubble.textContent = fullResponse;
+      assistantBubble.classList.add('error-bubble');
     }
+  }
 
-    if (fullResponse) {
-        chatHistory.push({ role: 'assistant', content: fullResponse });
-    }
+  if (fullResponse) chatHistoryData.push({ role: 'assistant', content: fullResponse });
 
-    currentAbortController = null;
-    currentAssistantDiv = null;
-    stopBtn.classList.remove('visible');
+  currentAbortController = null;
+  currentAssistantDiv = null;
+  stopBtn.classList.remove('visible');
 
-    setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
-    if (mode === 'jarvis') {
-        recordBtn.className = 'listening';
-        recordBtn.textContent = '👂';
-    }
-    isProcessing = false;
-    sendBtn.disabled = false;
+  setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
+  if (mode === 'jarvis') micBtn.className = 'mic-btn listening';
+  isProcessing = false;
+  sendBtn.disabled = false;
 }
 </script>
 </body>
