@@ -30,25 +30,16 @@ body {
   background-color: var(--bg-main);
   color: var(--text-main);
   height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
-  padding: 16px; /* Эффект парения интерфейса над фоном */
 }
 
-/* Главная сетка приложения (3 основные колонки) */
+/* Главная сетка приложения (3 основные колонки) — на весь браузер */
 .app-container {
   display: grid;
   grid-template-columns: 290px 1fr 310px;
   width: 100%;
-  height: 100%;
-  max-width: 1600px;
-  max-height: 900px;
+  height: 100vh;
   background-color: var(--bg-chat-view);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-lg);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 
