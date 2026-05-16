@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vosk Voice Chat MVP</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background: #16213e;
+            padding: 16px 24px;
+            border-bottom: 1px solid #0f3460;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        header h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #e94560;
+        }
+
+        header span {
+            font-size: 12px;
+            color: #888;
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 12px 16px;
+            border-radius: 12px;
+            line-height: 1.5;
+            font-size: 14px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: #0f3460;
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.user::before {
+            content: "🎤 ";
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+            background: #222244;
+            color: #d0d0d0;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.assistant::before {
+            content: "🤖 ";
+        }
+
+        .message .label {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 4px;
+            display: block;
+        }
+
+        .message.error {
+            background: #4a1a1a;
+            color: #ff6b6b;
+            align-self: center;
+            max-width: 90%;
+            text-align: center;
+        }
+
+        #status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 24px;
+            background: #16213e;
+            border-top: 1px solid #0f3460;
+            font-size: 13px;
+            color: #888;
+            min-height: 40px;
+        }
+
+        #status-bar .spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid #444;
+            border-top-color: #e94560;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        #controls {
+            background: #16213e;
+            padding: 16px 24px;
+            border-top: 1px solid #0f3460;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        #record-btn {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            border: 3px solid #e94560;
+            background: transparent;
+            color: #e94560;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        #record-btn:hover {
+            background: rgba(233, 69, 96, 0.15);
+        }
+
+        #record-btn.recording {
+            background: #e94560;
+            color: #fff;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(233, 69, 96, 0); }
+        }
+
+        #text-input {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 24px;
+            border: 1px solid #0f3460;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        #text-input:focus {
+            border-color: #e94560;
+        }
+
+        #send-btn {
+            padding: 12px 20px;
+            border-radius: 24px;
+            border: none;
+            background: #0f3460;
+            color: #e0e0e0;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        #send-btn:hover {
+            background: #1a4a8a;
+        }
+
+        #send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .empty-state {
+            text-align: center;
+            color: #555;
+            margin-top: 40%;
+            font-size: 16px;
+        }
+
+        .empty-state p:first-child {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🎙️ Vosk Voice Chat</h1>
+    <span>Vosk (офлайн STT) + Ollama qwen2.5:7b</span>
+</header>
+
+<div id="chat-container">
+    <div class="empty-state" id="empty-state">
+        <p>🎤</p>
+        <p>Нажмите кнопку записи и скажите что-нибудь</p>
+        <p style="margin-top:8px; font-size:13px;">или введите текст вручную</p>
+    </div>
+</div>
+
+<div id="status-bar">
+    <span id="status-text">Готов к работе</span>
+</div>
+
+<div id="controls">
+    <button id="record-btn" title="Записать голос">🎙️</button>
+    <input type="text" id="text-input" placeholder="Или введите текст здесь..." />
+    <button id="send-btn">Отправить</button>
+</div>
+
+<script>
+// ─── Состояние приложения ──────────────────────────────────────────────
+
+const chatContainer = document.getElementById('chat-container');
+let emptyState = document.getElementById('empty-state');
+const statusText = document.getElementById('status-text');
+const recordBtn = document.getElementById('record-btn');
+const textInput = document.getElementById('text-input');
+const sendBtn = document.getElementById('send-btn');
+
+let isRecording = false;
+let mediaRecorder = null;
+let audioChunks = [];
+let chatHistory = [];  // [{"role": "user"|"assistant", "content": "..."}]
+let isProcessing = false;
+
+// ─── Утилиты ───────────────────────────────────────────────────────────
+
+function setStatus(text, spinning = false) {
+    statusText.innerHTML = (spinning ? '<div class="spinner"></div>' : '') + text;
+}
+
+function addMessage(role, content) {
+    if (emptyState) { emptyState.remove(); emptyState = null; }
+    const div = document.createElement('div');
+    div.className = `message ${role}`;
+    div.textContent = content;
+    chatContainer.appendChild(div);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+    return div;
+}
+
+function addErrorMessage(text) {
+    if (emptyState) { emptyState.remove(); emptyState = null; }
+    const div = document.createElement('div');
+    div.className = 'message error';
+    div.textContent = '❌ ' + text;
+    chatContainer.appendChild(div);
+    chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+// ─── Запись аудио ──────────────────────────────────────────────────────
+
+recordBtn.addEventListener('click', async () => {
+    if (isProcessing) return;
+
+    if (!isRecording) {
+        // Начало записи
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true }
+            });
+            mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data.size > 0) audioChunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                // Останавливаем все треки
+                stream.getTracks().forEach(t => t.stop());
+
+                const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                await transcribeAudio(blob);
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            recordBtn.classList.add('recording');
+            recordBtn.textContent = '⏹️';
+            setStatus('🔴 Идёт запись...', false);
+        } catch (err) {
+            addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
+        }
+    } else {
+        // Остановка записи
+        mediaRecorder.stop();
+        isRecording = false;
+        recordBtn.classList.remove('recording');
+        recordBtn.textContent = '🎙️';
+        setStatus('⏳ Обработка аудио...', true);
+    }
+});
+
+// ─── Распознавание речи (Vosk) ────────────────────────────────────────
+
+async function transcribeAudio(blob) {
+    isProcessing = true;
+    sendBtn.disabled = true;
+
+    const formData = new FormData();
+    formData.append('audio', blob, 'recording.webm');
+
+    try {
+        const resp = await fetch('/api/transcribe', {
+            method: 'POST',
+            body: formData,
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            addErrorMessage(data.error);
+            setStatus('Готов к работе');
+            isProcessing = false;
+            sendBtn.disabled = false;
+            return;
+        }
+
+        const text = data.text;
+        if (!text) {
+            addErrorMessage('Речь не распознана. Попробуйте ещё раз.');
+            setStatus('Готов к работе');
+            isProcessing = false;
+            sendBtn.disabled = false;
+            return;
+        }
+
+        // Показываем распознанный текст и отправляем в LLM
+        await sendToChat(text);
+    } catch (err) {
+        addErrorMessage('Ошибка при распознавании: ' + err.message);
+        setStatus('Готов к работе');
+    }
+
+    isProcessing = false;
+    sendBtn.disabled = false;
+}
+
+// ─── Отправка текстового сообщения ─────────────────────────────────────
+
+sendBtn.addEventListener('click', async () => {
+    const text = textInput.value.trim();
+    if (!text || isProcessing) return;
+    textInput.value = '';
+    await sendToChat(text);
+});
+
+textInput.addEventListener('keydown', async (e) => {
+    if (e.key === 'Enter') {
+        const text = textInput.value.trim();
+        if (!text || isProcessing) return;
+        textInput.value = '';
+        await sendToChat(text);
+    }
+});
+
+// ─── Чат с LLM (Ollama) ───────────────────────────────────────────────
+
+async function sendToChat(userText) {
+    isProcessing = true;
+    sendBtn.disabled = true;
+
+    // Добавляем сообщение пользователя
+    addMessage('user', userText);
+    chatHistory.push({ role: 'user', content: userText });
+
+    // Создаём элемент для ответа ассистента
+    const assistantDiv = addMessage('assistant', '');
+    let fullResponse = '';
+
+    setStatus('🤖 ИИ думает...', true);
+
+    try {
+        const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(chatHistory),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            const chunk = decoder.decode(value, { stream: true });
+            const lines = chunk.split('\n');
+
+            for (const line of lines) {
+                if (!line.startsWith('data: ')) continue;
+                const data = line.slice(6);
+
+                if (data === '[DONE]') break;
+
+                try {
+                    const parsed = JSON.parse(data);
+                    if (parsed.content) {
+                        fullResponse += parsed.content;
+                        assistantDiv.textContent = fullResponse;
+                        chatContainer.scrollTop = chatContainer.scrollHeight;
+                    }
+                } catch {
+                    // ignore partial JSON
+                }
+            }
+        }
+    } catch (err) {
+        fullResponse = 'Ошибка подключения к ИИ: ' + err.message;
+        assistantDiv.textContent = fullResponse;
+        assistantDiv.classList.add('error');
+    }
+
+    if (fullResponse) {
+        chatHistory.push({ role: 'assistant', content: fullResponse });
+    }
+
+    setStatus('Готов к работе');
+    isProcessing = false;
+    sendBtn.disabled = false;
+}
+</script>
+</body>
+</html>
