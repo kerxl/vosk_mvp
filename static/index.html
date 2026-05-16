@@ -25,16 +25,8 @@
             gap: 12px;
         }
 
-        header h1 {
-            font-size: 18px;
-            font-weight: 600;
-            color: #e94560;
-        }
-
-        header span {
-            font-size: 12px;
-            color: #888;
-        }
+        header h1 { font-size: 18px; font-weight: 600; color: #e94560; }
+        header span { font-size: 12px; color: #888; }
 
         #chat-container {
             flex: 1;
@@ -55,42 +47,12 @@
             word-wrap: break-word;
         }
 
-        .message.user {
-            align-self: flex-end;
-            background: #0f3460;
-            color: #fff;
-            border-bottom-right-radius: 4px;
-        }
-
-        .message.user::before {
-            content: "🎤 ";
-        }
-
-        .message.assistant {
-            align-self: flex-start;
-            background: #222244;
-            color: #d0d0d0;
-            border-bottom-left-radius: 4px;
-        }
-
-        .message.assistant::before {
-            content: "🤖 ";
-        }
-
-        .message .label {
-            font-size: 11px;
-            color: #888;
-            margin-bottom: 4px;
-            display: block;
-        }
-
-        .message.error {
-            background: #4a1a1a;
-            color: #ff6b6b;
-            align-self: center;
-            max-width: 90%;
-            text-align: center;
-        }
+        .message.user { align-self: flex-end; background: #0f3460; color: #fff; border-bottom-right-radius: 4px; }
+        .message.user::before { content: "🎤 "; }
+        .message.assistant { align-self: flex-start; background: #222244; color: #d0d0d0; border-bottom-left-radius: 4px; }
+        .message.assistant::before { content: "🤖 "; }
+        .message.error { background: #4a1a1a; color: #ff6b6b; align-self: center; max-width: 90%; text-align: center; }
+        .message.system { align-self: center; background: #1a2a1a; color: #6b6; max-width: 90%; text-align: center; font-size: 13px; }
 
         #status-bar {
             display: flex;
@@ -105,17 +67,14 @@
         }
 
         #status-bar .spinner {
-            width: 14px;
-            height: 14px;
+            width: 14px; height: 14px;
             border: 2px solid #444;
             border-top-color: #e94560;
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
         }
 
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
+        @keyframes spin { to { transform: rotate(360deg); } }
 
         #controls {
             background: #16213e;
@@ -126,9 +85,23 @@
             gap: 12px;
         }
 
+        .mode-btn {
+            padding: 10px 16px;
+            border-radius: 20px;
+            border: 2px solid #0f3460;
+            background: transparent;
+            color: #888;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .mode-btn.active { border-color: #e94560; color: #e94560; background: rgba(233,69,96,0.1); }
+        .mode-btn:hover { border-color: #e94560; }
+
         #record-btn {
-            width: 56px;
-            height: 56px;
+            width: 56px; height: 56px;
             border-radius: 50%;
             border: 3px solid #e94560;
             background: transparent;
@@ -142,19 +115,23 @@
             flex-shrink: 0;
         }
 
-        #record-btn:hover {
-            background: rgba(233, 69, 96, 0.15);
-        }
-
-        #record-btn.recording {
-            background: #e94560;
-            color: #fff;
-            animation: pulse 1.5s ease-in-out infinite;
-        }
+        #record-btn:hover { background: rgba(233,69,96,0.15); }
+        #record-btn.recording { background: #e94560; color: #fff; animation: pulse 1.5s ease-in-out infinite; }
+        #record-btn.listening { border-color: #f0ad4e; color: #f0ad4e; animation: glow-yellow 2s ease-in-out infinite; }
+        #record-btn.wake { border-color: #5cb85c; color: #5cb85c; background: rgba(92,184,92,0.15); animation: glow-green 1s ease-in-out infinite; }
+        #record-btn:disabled { opacity: 0.5; cursor: not-allowed; animation: none; }
 
         @keyframes pulse {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.4); }
-            50% { box-shadow: 0 0 0 12px rgba(233, 69, 96, 0); }
+            0%, 100% { box-shadow: 0 0 0 0 rgba(233,69,96,0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(233,69,96,0); }
+        }
+        @keyframes glow-yellow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(240,173,78,0.3); }
+            50% { box-shadow: 0 0 0 8px rgba(240,173,78,0); }
+        }
+        @keyframes glow-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(92,184,92,0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(92,184,92,0); }
         }
 
         #text-input {
@@ -168,10 +145,7 @@
             outline: none;
             transition: border-color 0.2s;
         }
-
-        #text-input:focus {
-            border-color: #e94560;
-        }
+        #text-input:focus { border-color: #e94560; }
 
         #send-btn {
             padding: 12px 20px;
@@ -183,27 +157,11 @@
             cursor: pointer;
             transition: background 0.2s;
         }
+        #send-btn:hover { background: #1a4a8a; }
+        #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        #send-btn:hover {
-            background: #1a4a8a;
-        }
-
-        #send-btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        .empty-state {
-            text-align: center;
-            color: #555;
-            margin-top: 40%;
-            font-size: 16px;
-        }
-
-        .empty-state p:first-child {
-            font-size: 48px;
-            margin-bottom: 12px;
-        }
+        .empty-state { text-align: center; color: #555; margin-top: 30%; font-size: 16px; }
+        .empty-state p:first-child { font-size: 48px; margin-bottom: 12px; }
     </style>
 </head>
 <body>
@@ -216,7 +174,7 @@
 <div id="chat-container">
     <div class="empty-state" id="empty-state">
         <p>🎤</p>
-        <p>Нажмите кнопку записи и скажите что-нибудь</p>
+        <p>Нажмите кнопку записи или включите режим "Джарвис"</p>
         <p style="margin-top:8px; font-size:13px;">или введите текст вручную</p>
     </div>
 </div>
@@ -226,6 +184,8 @@
 </div>
 
 <div id="controls">
+    <button class="mode-btn active" id="mode-manual" title="Ручная запись">🎙️ Ручной</button>
+    <button class="mode-btn" id="mode-jarvis" title="Прослушивание с wake word">👂 Джарвис</button>
     <button id="record-btn" title="Записать голос">🎙️</button>
     <input type="text" id="text-input" placeholder="Или введите текст здесь..." />
     <button id="send-btn">Отправить</button>
@@ -240,12 +200,21 @@ const statusText = document.getElementById('status-text');
 const recordBtn = document.getElementById('record-btn');
 const textInput = document.getElementById('text-input');
 const sendBtn = document.getElementById('send-btn');
+const modeManual = document.getElementById('mode-manual');
+const modeJarvis = document.getElementById('mode-jarvis');
 
 let isRecording = false;
 let mediaRecorder = null;
 let audioChunks = [];
-let chatHistory = [];  // [{"role": "user"|"assistant", "content": "..."}]
+let chatHistory = [];
 let isProcessing = false;
+
+// Wake word mode
+let mode = 'manual'; // 'manual' | 'jarvis'
+let ws = null;
+let audioContext = null;
+let mediaStream = null;
+let processor = null;
 
 // ─── Утилиты ───────────────────────────────────────────────────────────
 
@@ -272,13 +241,151 @@ function addErrorMessage(text) {
     chatContainer.scrollTop = chatContainer.scrollHeight;
 }
 
-// ─── Запись аудио ──────────────────────────────────────────────────────
+// ─── Переключение режима ───────────────────────────────────────────────
+
+modeManual.addEventListener('click', () => {
+    if (mode === 'manual') return;
+    stopJarvisMode();
+    mode = 'manual';
+    modeManual.classList.add('active');
+    modeJarvis.classList.remove('active');
+    recordBtn.textContent = '🎙️';
+    recordBtn.className = '';
+    recordBtn.disabled = false;
+    setStatus('Ручной режим. Нажмите 🎙️ для записи.');
+});
+
+modeJarvis.addEventListener('click', () => {
+    if (mode === 'jarvis') return;
+    mode = 'jarvis';
+    modeJarvis.classList.add('active');
+    modeManual.classList.remove('active');
+    recordBtn.disabled = true;
+    startJarvisMode();
+});
+
+// ─── Wake Word (Jarvis) Mode ───────────────────────────────────────────
+
+async function startJarvisMode() {
+    setStatus('🟡 Подключение...', true);
+    recordBtn.textContent = '👂';
+    recordBtn.className = 'listening';
+
+    try {
+        // Получаем доступ к микрофону
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                sampleRate: 16000,
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true
+            }
+        });
+
+        // Создаём WebSocket
+        const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${wsProtocol}//${location.host}/ws/listen`);
+
+        ws.onopen = () => {
+            console.log('WebSocket подключён');
+            setStatus('🟡 Слушаю... Скажите "Джарвис"');
+            // Запускаем аудио поток
+            startAudioStream();
+        };
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            handleWsMessage(msg);
+        };
+
+        ws.onclose = () => {
+            console.log('WebSocket закрыт');
+            if (mode === 'jarvis') {
+                setStatus('⚠️ Соединение потеряно. Переподключение...');
+                setTimeout(() => {
+                    if (mode === 'jarvis') startJarvisMode();
+                }, 2000);
+            }
+        };
+
+        ws.onerror = (err) => {
+            console.error('WebSocket ошибка:', err);
+            addErrorMessage('Ошибка WebSocket подключения');
+        };
+
+    } catch (err) {
+        addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
+        setStatus('Ошибка');
+    }
+}
+
+function startAudioStream() {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    const source = audioContext.createMediaStreamSource(mediaStream);
+
+    // ScriptProcessor для захвата PCM данных
+    processor = audioContext.createScriptProcessor(4096, 1, 1);
+
+    processor.onaudioprocess = (e) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+        const float32Data = e.inputBuffer.getChannelData(0);
+        // Конвертируем float32 → int16 PCM
+        const int16Data = new Int16Array(float32Data.length);
+        for (let i = 0; i < float32Data.length; i++) {
+            const s = Math.max(-1, Math.min(1, float32Data[i]));
+            int16Data[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        ws.send(int16Data.buffer);
+    };
+
+    source.connect(processor);
+    processor.connect(audioContext.destination);
+}
+
+function stopJarvisMode() {
+    if (processor) { processor.disconnect(); processor = null; }
+    if (audioContext) { audioContext.close(); audioContext = null; }
+    if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+    if (ws) { ws.close(); ws = null; }
+}
+
+function handleWsMessage(msg) {
+    switch (msg.event) {
+        case 'listening':
+            setStatus('🟡 Слушаю... Скажите "Джарвис"');
+            recordBtn.className = 'listening';
+            recordBtn.textContent = '👂';
+            break;
+
+        case 'wake_word':
+            setStatus('🟢 Джарвис активирован! Говорите команду...', false);
+            recordBtn.className = 'wake';
+            recordBtn.textContent = '💬';
+            addMessage('system', '🔴 Джарвис услышал!');
+            break;
+
+        case 'partial':
+            setStatus('🟢 Слушаю команду: ' + msg.text);
+            break;
+
+        case 'command':
+            setStatus('⏳ Обрабатываю команду...', true);
+            recordBtn.className = 'listening';
+            recordBtn.textContent = '👂';
+            if (msg.text) {
+                sendToChat(msg.text);
+            }
+            break;
+    }
+}
+
+// ─── Ручная запись (старый режим) ──────────────────────────────────────
 
 recordBtn.addEventListener('click', async () => {
-    if (isProcessing) return;
+    if (mode !== 'manual' || isProcessing) return;
 
     if (!isRecording) {
-        // Начало записи
         try {
             const stream = await navigator.mediaDevices.getUserMedia({
                 audio: { sampleRate: 16000, channelCount: 1, echoCancellation: true }
@@ -291,9 +398,7 @@ recordBtn.addEventListener('click', async () => {
             };
 
             mediaRecorder.onstop = async () => {
-                // Останавливаем все треки
                 stream.getTracks().forEach(t => t.stop());
-
                 const blob = new Blob(audioChunks, { type: 'audio/webm' });
                 await transcribeAudio(blob);
             };
@@ -307,7 +412,6 @@ recordBtn.addEventListener('click', async () => {
             addErrorMessage('Не удалось получить доступ к микрофону: ' + err.message);
         }
     } else {
-        // Остановка записи
         mediaRecorder.stop();
         isRecording = false;
         recordBtn.classList.remove('recording');
@@ -349,7 +453,6 @@ async function transcribeAudio(blob) {
             return;
         }
 
-        // Показываем распознанный текст и отправляем в LLM
         await sendToChat(text);
     } catch (err) {
         addErrorMessage('Ошибка при распознавании: ' + err.message);
@@ -384,11 +487,9 @@ async function sendToChat(userText) {
     isProcessing = true;
     sendBtn.disabled = true;
 
-    // Добавляем сообщение пользователя
     addMessage('user', userText);
     chatHistory.push({ role: 'user', content: userText });
 
-    // Создаём элемент для ответа ассистента
     const assistantDiv = addMessage('assistant', '');
     let fullResponse = '';
 
@@ -414,7 +515,6 @@ async function sendToChat(userText) {
             for (const line of lines) {
                 if (!line.startsWith('data: ')) continue;
                 const data = line.slice(6);
-
                 if (data === '[DONE]') break;
 
                 try {
@@ -424,9 +524,7 @@ async function sendToChat(userText) {
                         assistantDiv.textContent = fullResponse;
                         chatContainer.scrollTop = chatContainer.scrollHeight;
                     }
-                } catch {
-                    // ignore partial JSON
-                }
+                } catch { /* ignore partial JSON */ }
             }
         }
     } catch (err) {
@@ -439,7 +537,11 @@ async function sendToChat(userText) {
         chatHistory.push({ role: 'assistant', content: fullResponse });
     }
 
-    setStatus('Готов к работе');
+    setStatus(mode === 'jarvis' ? '🟡 Слушаю... Скажите "Джарвис"' : 'Готов к работе');
+    if (mode === 'jarvis') {
+        recordBtn.className = 'listening';
+        recordBtn.textContent = '👂';
+    }
     isProcessing = false;
     sendBtn.disabled = false;
 }

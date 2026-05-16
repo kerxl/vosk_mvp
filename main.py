@@ -15,9 +15,10 @@ import zipfile
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, UploadFile, File, Request
+import numpy as np
+from fastapi import FastAPI, UploadFile, File, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, StreamingResponse
-from vosk import Model, KaldiRecognizer
+from vosk import Model, KaldiRecognizer, SetLogLevel
 import wave
 
 # ─── Конфигурация ───────────────────────────────────────────────────────────
@@ -193,6 +194,134 @@ async def chat(request: Request):
             "Connection": "keep-alive",
         },
     )
+
+
+# ─── Wake Word Detection (WebSocket) ────────────────────────────────────────
+
+WAKE_WORDS = ["джарвис", "жарвис", "ярвис"]  # варианты распознавания
+SILENCE_THRESHOLD = 300      # RMS порог тишины
+SILENCE_DURATION = 1.5       # секунд тишины = конец команды
+SAMPLE_RATE = 16000
+
+
+def audio_rms(audio_bytes: bytes) -> float:
+    """Вычисляет RMS (громкость) аудио куска."""
+    audio_data = np.frombuffer(audio_bytes, dtype=np.int16)
+    if len(audio_data) == 0:
+        return 0.0
+    return float(np.sqrt(np.mean(audio_data.astype(np.float32) ** 2)))
+
+
+def contains_wake_word(text: str) -> bool:
+    """Проверяет, содержит ли текст wake word."""
+    text_lower = text.lower().strip()
+    return any(w in text_lower for w in WAKE_WORDS)
+
+
+def remove_wake_word(text: str) -> str:
+    """Удаляет wake word из текста команды."""
+    text_lower = text.lower()
+    for w in WAKE_WORDS:
+        if w in text_lower:
+            idx = text_lower.index(w)
+            text = text[idx + len(w):].strip()
+            break
+    return text
+
+
+@app.websocket("/ws/listen")
+async def websocket_listen(websocket: WebSocket):
+    """
+    WebSocket для постоянного прослушивания с wake word детектором.
+
+    Протокол:
+    - Клиент шлёт PCM audio chunks (16kHz, mono, 16-bit)
+    - Сервер шлёт JSON события:
+      - {"event": "listening"} — слушаю wake word
+      - {"event": "wake_word", "text": "..."} — обнаружен wake word
+      - {"event": "partial", "text": "..."} — промежуточный результат команды
+      - {"event": "command", "text": "..."} — финальная команда
+    """
+    await websocket.accept()
+    print("🔌 WebSocket подключён")
+
+    rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
+    rec.SetWords(True)
+
+    state = "listening"  # "listening" | "command"
+    command_text = ""
+    silence_chunks = 0
+    chunks_per_second = SAMPLE_RATE * 2 / 8000  # кол-во чанков на 1 сек при 8KB чанках
+    max_silence_chunks = int(SILENCE_DURATION * (SAMPLE_RATE * 2 / 8000))
+
+    try:
+        await websocket.send_json({"event": "listening"})
+
+        while True:
+            data = await websocket.receive_bytes()
+
+            if len(data) == 0:
+                continue
+
+            # Обрабатываем аудио через Vosk
+            if rec.AcceptWaveform(data):
+                result = json.loads(rec.Result())
+                text = result.get("text", "").strip()
+            else:
+                partial = json.loads(rec.PartialResult())
+                text = partial.get("partial", "").strip()
+
+            if state == "listening":
+                # Ищем wake word в результатах
+                if text and contains_wake_word(text):
+                    print(f"🔴 Wake word обнаружен: {text}")
+                    state = "command"
+                    command_text = remove_wake_word(text)
+                    silence_chunks = 0
+                    await websocket.send_json({
+                        "event": "wake_word",
+                        "text": text,
+                    })
+                    # Сбрасываем распознаватель для чистого захвата команды
+                    rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
+                    rec.SetWords(True)
+
+            elif state == "command":
+                # Захватываем команду
+                rms = audio_rms(data)
+
+                if text:
+                    command_text = text
+                    await websocket.send_json({
+                        "event": "partial",
+                        "text": text,
+                    })
+                    silence_chunks = 0
+
+                if rms < SILENCE_THRESHOLD:
+                    silence_chunks += 1
+                else:
+                    silence_chunks = 0
+
+                # Тишина слишком долго → завершаем команду
+                if silence_chunks >= max_silence_chunks and command_text:
+                    print(f"✅ Команда: {command_text}")
+                    await websocket.send_json({
+                        "event": "command",
+                        "text": command_text,
+                    })
+                    # Возвращаемся в режим ожидания wake word
+                    state = "listening"
+                    command_text = ""
+                    silence_chunks = 0
+                    rec = KaldiRecognizer(vosk_model, SAMPLE_RATE)
+                    rec.SetWords(True)
+                    await websocket.send_json({"event": "listening"})
+
+    except WebSocketDisconnect:
+        print("🔌 WebSocket отключён")
+    except Exception as e:
+        print(f"❌ WebSocket ошибка: {e}")
 
 
 # ─── Точка входа ────────────────────────────────────────────────────────────
