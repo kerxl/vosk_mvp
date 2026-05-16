@@ -27,8 +27,8 @@ MODEL_DIR = Path("model")
 VOSK_MODEL_URL = (
     "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
 )
-OLLAMA_URL = "http://localhost:11434/api/chat"
-OLLAMA_MODEL = "qwen2.5:7b"
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
 # ─── Инициализация Vosk ─────────────────────────────────────────────────────
 

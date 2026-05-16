@@ -1,0 +1,43 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - OLLAMA_URL=http://ollama:11434/api/chat
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    # Раскомментируйте для GPU (нужно nvidia-docker):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    restart: unless-stopped
+
+  # Инициализация — скачивает модель при первом запуске
+  ollama-init:
+    image: curlimages/curl:latest
+    depends_on:
+      - ollama
+    entrypoint: >
+      sh -c "
+        echo '⏳ Ждём Ollama...';
+        until curl -s http://ollama:11434/api/tags > /dev/null 2>&1; do sleep 2; done;
+        echo '⬇️  Скачиваю модель qwen2.5:7b (может занять время)...';
+        curl -s http://ollama:11434/api/pull -d '{\"name\": \"qwen2.5:7b\"}';
+        echo '✅ Модель готова!';
+      "
+
+volumes:
+  ollama-data:
